@@ -90,9 +90,11 @@ func (m *Module) InitContext(ctx context.Context) error {
 	if c.Dialect != "postgres" {
 		return nil
 	}
-	vector := fmt.Sprintf("setweight(to_tsvector('%s'::regconfig, coalesce(%s, '')), 'A')", c.Language, c.Title)
+	// PostgreSQL refuses a row with too many words, so only the first letters of long texts are indexed.
+	most := 150_000 / (len(c.Fields) + 1)
+	vector := fmt.Sprintf("setweight(to_tsvector('%s'::regconfig, left(coalesce(%s, ''), %d)), 'A')", c.Language, c.Title, most)
 	for _, field := range c.Fields {
-		vector += fmt.Sprintf(" || setweight(to_tsvector('%s'::regconfig, coalesce(%s, '')), 'B')", c.Language, field)
+		vector += fmt.Sprintf(" || setweight(to_tsvector('%s'::regconfig, left(coalesce(%s, ''), %d)), 'B')", c.Language, field, most)
 	}
 	// Other settings give another name, so an old column is never used by mistake.
 	m.column = fmt.Sprintf("nz_search_%x", sha256.Sum256([]byte(vector)))[:18]

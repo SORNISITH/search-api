@@ -46,6 +46,18 @@ func TestSearch(t *testing.T) {
 				t.Errorf("%q: %q %v, want %q", text, got, err, want)
 			}
 		}
+		var long strings.Builder
+		for i := range 90_000 {
+			fmt.Fprintf(&long, "w%dក ", i)
+		}
+		if dialect != "mysql" { // TEXT is too small there
+			if _, err := db.Exec("INSERT INTO " + table + " (id, name, brand, description, active) VALUES ('long', 'Long story', '', '" + long.String() + "', 1)"); err != nil {
+				t.Fatal("a long text cannot be saved: ", err)
+			}
+			if ids, err := m.Search(ctx, "story w12ក", 5); err != nil || len(ids) != 1 {
+				t.Error("long text: ", ids, err)
+			}
+		}
 		if ids, _ := m.Search(ctx, "red", 1); len(ids) != 1 {
 			t.Error("limit:", ids)
 		}

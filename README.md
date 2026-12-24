@@ -57,5 +57,6 @@ err := errors.Join(shop.Init(), search.Init())
 
 - PostgreSQL: `Init` adds a column `nz_search_...`, two indexes and the extension `pg_trgm`; the first time locks a big table for some seconds.
 - Other `Fields` make a new column, delete the old one yourself.
+- PostgreSQL: only the first 150 000 letters of a row are searched, shared by all `Fields`.
 - Khmer has no spaces between words: the search finds the beginning of a text part, or any part of the title.
 - SQLite and MySQL read every row and find no typing mistakes.
