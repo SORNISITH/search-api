@@ -1,5 +1,7 @@
 # search-api: Fast search in your own table
 
+**[Example](https://sornisith.github.io/example/search-api)**
+
 Finds rows by words, beginnings of words and words with a typing mistake, best first. It uses the search of PostgreSQL, so no other server is needed. SQLite and MySQL use a simple search.
 
 ## Configuration
