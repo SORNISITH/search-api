@@ -2,7 +2,7 @@
 
 **[Example](https://sornisith.github.io/example/search-api)**
 
-Finds rows by words, beginnings of words and words with a typing mistake, best first. It uses the search of PostgreSQL, so no other server is needed. SQLite and MySQL use a simple search.
+Finds rows by words, beginnings of words and words with a typing mistake, best first. It uses the search of PostgreSQL, so no other server is needed. SQLite uses its own index for parts of words, MySQL a simple search.
 
 ## Configuration
 
@@ -55,10 +55,19 @@ err := errors.Join(shop.Init(), search.Init())
 | part of a code | 0.4 ms | 689 ms |
 | one very common word | 9 ms | 1 ms |
 
+SQLite, 200 000 products, without typing mistakes:
+
+| Search | search-api | `LIKE` |
+| --- | --- | --- |
+| three words | 39 ms | 164 ms |
+| part of a code | 2 ms | 130 ms |
+| one very common word, or only 2 letters | 140 ms | 147 ms |
+
 ## Limits
 
 - PostgreSQL: `Init` adds a column `nz_search_...`, two indexes and the extension `pg_trgm`; the first time locks a big table for some seconds.
 - Other `Fields` make a new column, delete the old one yourself.
 - PostgreSQL: only the first 150 000 letters of a row are searched, shared by all `Fields`.
 - Khmer has no spaces between words: the search finds the beginning of a text part, or any part of the title.
-- SQLite and MySQL read every row and find no typing mistakes.
+- SQLite: `Init` makes the table `nz_search_...` and three triggers on your table, so every change is found at once. Words with 1 or 2 letters still read every row. With other `Fields`, delete the old table `nz_search_...`, its `_ids` table and its triggers yourself.
+- MySQL reads every row. SQLite and MySQL find no typing mistakes.

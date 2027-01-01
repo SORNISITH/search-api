@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -65,6 +67,74 @@ func TestSearch(t *testing.T) {
 	if New(Config{DB: &sql.DB{}, Table: "a; DROP TABLE b"}).Init() == nil {
 		t.Error("wrong table name accepted")
 	}
+}
+
+// The index gives the same rows as reading every row, also after changes.
+func TestIndex(t *testing.T) {
+	eachDatabase(t, func(t *testing.T, db *sql.DB, dialect, table string) {
+		if dialect != "sqlite" {
+			t.Skip("only for SQLite")
+		}
+		run := func(query string, args ...any) {
+			t.Helper()
+			if _, err := db.Exec(strings.ReplaceAll(query, "{t}", table), args...); err != nil {
+				t.Fatal(query, err)
+			}
+		}
+		run("CREATE TABLE {t} (id VARCHAR(20) PRIMARY KEY, name VARCHAR(200), brand VARCHAR(200), price INTEGER)")
+		random := rand.New(rand.NewPCG(1, 2))
+		word := func() string {
+			words := []string{"red", "blue", "Shoes", "a", "is", "iPhone", "15", "Pro-Max", "អាវយឺត", "ក្រហម", "កាបូប", "the", "data", "Áo", "sơ", "mi", "x1", "100%", "it's", "galaxy"}
+			return words[random.IntN(len(words))]
+		}
+		text := func() string { return word() + " " + word() + word() + " " + word() }
+		for n := range 300 {
+			run("INSERT INTO {t} (id, name, brand, price) VALUES (?, ?, ?, 1)", fmt.Sprint("p", n), text(), word())
+		}
+		fast, slow := New(Config{DB: db, Dialect: dialect, Table: table, Fields: []string{"brand"}}), New(Config{DB: db, Dialect: dialect, Table: table, Fields: []string{"brand"}})
+		if err := fast.Init(); err != nil {
+			t.Fatal(err)
+		}
+		if fast.index == "" {
+			t.Fatal("no index")
+		}
+		same := func(when string) {
+			t.Helper()
+			for _, search := range []string{"red", "re", "e", "shoes blue", "hoes", "a", "is", "is red", "data", "the", "phone 15", "អាវ", "យឺត", "ក្រហម កាបូប", "15", "max", "áo", "sơ mi", "x1", "it's", "redblue", "galaxy s", "zzz", "moved", "green"} {
+				want, err := slow.Search(t.Context(), search, 1000)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := fast.Search(t.Context(), search, 1000)
+				if err != nil {
+					t.Fatal(search, err)
+				}
+				if !slices.Equal(got, want) {
+					t.Errorf("%s: %q: %d rows, want %d", when, search, len(got), len(want))
+				}
+			}
+		}
+		same("first")
+		run("UPDATE {t} SET name = 'green shirt' WHERE id = 'p1'")
+		run("UPDATE {t} SET brand = NULL WHERE id = 'p2'")
+		run("UPDATE {t} SET id = 'moved', name = 'moved green' WHERE id = 'p3'")
+		run("UPDATE {t} SET price = 2")
+		run("DELETE FROM {t} WHERE id = 'p4' OR id = 'p5'")
+		run("INSERT INTO {t} (id, name, brand, price) VALUES ('p4', 'green again', 'red', 1)")
+		run("REPLACE INTO {t} (id, name, brand, price) VALUES ('p6', 'green replaced', 'blue', 1)")
+		same("changed")
+		run("DELETE FROM {t} WHERE id LIKE 'p1%'")
+		run("VACUUM")
+		same("vacuum")
+		run("CREATE TABLE {t}_new AS SELECT * FROM {t}")
+		run("DROP TABLE {t}")
+		run("ALTER TABLE {t}_new RENAME TO {t}")
+		run("UPDATE {t} SET name = 'green table' WHERE id = 'p20'")
+		if err := fast.Init(); err != nil {
+			t.Fatal(err)
+		}
+
+	})
 }
 
 // eachDatabase runs a test on SQLite, and on PostgreSQL and MySQL when they answer.
